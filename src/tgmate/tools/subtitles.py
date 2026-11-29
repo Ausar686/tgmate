@@ -13,7 +13,8 @@ MAX_BYTES = 2 * MB
 RECOGNISED = "-orig"
 TIMING = re.compile(r"\s*(\d+):([0-5]\d):([0-5]\d)[,.](\d{3})\s*-->\s*(\d+):([0-5]\d):([0-5]\d)[,.](\d{3})")
 BLANK_LINE = re.compile(r"\n[ \t]*\n")
-TAGS = re.compile(r"<[^>]*>")
+# Without `<` inside, so a run of `<` with no `>` is one linear pass, not a quadratic one.
+TAGS = re.compile(r"<[^<>]*>")
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -44,11 +45,12 @@ def add(downloader: t.Any, info: dict, path: pathlib.Path, *, video: bool, max_b
     try:
         data = fetch(downloader, track, info.get("http_headers"))
         cues = parse_srt(data.decode("utf-8-sig"))
-        # The file grows by about the subtitles' size; never past what the front end can send.
+        # Never past what the front end can send. Lyrics grow an MP3 by less than twice the SRT (its two frames each
+        # hold the text, with less overhead per cue than SRT's numbers and timings); an MP4 is checked exactly.
         if not cues or path.stat().st_size + 2 * len(data) > max_bytes:
             return None
         if video:
-            embed_track(downloader, path, cues, track.language)
+            embed_track(downloader, path, cues, track.language, max_bytes)
         else:
             embed_lyrics(path, cues, track.language)
     # Whatever goes wrong, the download itself stands.
@@ -145,8 +147,9 @@ def primary_subtag(language: str) -> str:
     return language.split("-")[0].lower()
 
 
-def embed_track(downloader: t.Any, path: pathlib.Path, cues: list[Cue], language: str) -> None:
-    """Add `cues` to the MP4 at `path` as a subtitle track, copying its streams; the file is replaced only once done."""
+def embed_track(downloader: t.Any, path: pathlib.Path, cues: list[Cue], language: str, max_bytes: int) -> None:
+    """Add `cues` to the MP4 at `path` as a subtitle track, copying its streams; the file is replaced only once done,
+    and refused with `ValueError` if it would be over `max_bytes`."""
     from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 
     subtitles, temporary = path.with_suffix(".srt"), path.with_suffix(".subtitled.mp4")
@@ -156,6 +159,8 @@ def embed_track(downloader: t.Any, path: pathlib.Path, cues: list[Cue], language
     try:
         subtitles.write_text(format_srt(cues), encoding="utf-8")
         FFmpegPostProcessor(downloader).run_ffmpeg_multiple_files([str(path), str(subtitles)], str(temporary), options)
+        if temporary.stat().st_size > max_bytes:
+            raise ValueError(f"over {max_bytes} bytes with subtitles")
         os.replace(temporary, path)
     finally:
         subtitles.unlink(missing_ok=True)
@@ -177,7 +182,8 @@ def embed_lyrics(path: pathlib.Path, cues: list[Cue], language: str) -> None:
     # Format 2 is milliseconds; type 1 is lyrics.
     synced = [(line, start_ms) for start_ms, line in lyric_lines(cues)]
     tags.setall("SYLT", [SYLT(encoding=Encoding.UTF8, lang=code, format=2, type=1, desc="", text=synced)])
-    tags.save(path)
+    # No padding: mutagen's default adds 0.1% of the file, which could take it over the front end's limit.
+    tags.save(path, padding=lambda info: 0)
     return None
 
 

@@ -3,6 +3,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import time
 
 import mutagen.id3
 import pytest
@@ -152,6 +153,14 @@ def test_lyrics_are_lrc_lines_without_formatting() -> None:
     )
 
 
+def test_only_whole_tags_are_dropped_from_lyrics_and_quickly() -> None:
+    assert subtitles.lyric_lines([Cue(0, 1, "<<b>3 hearts</b> > 2")]) == [(0, "<3 hearts > 2")]
+    start = time.perf_counter()
+    subtitles.lyric_lines([Cue(0, 1, "<" * 200_000)])
+    # A pattern that let tags contain `<` took about 10 seconds here, growing with the square of the length.
+    assert time.perf_counter() - start < 1
+
+
 @pytest.mark.parametrize(
     ("language", "code"),
     [("en", "eng"), ("en-US", "eng"), ("es-419", "spa"), ("pt-BR", "por"), ("fil", "fil"), ("zz", None), ("x", None)],
@@ -184,6 +193,21 @@ def test_lyrics_go_into_both_id3_lyrics_frames(tmp_path: pathlib.Path) -> None:
         ("love. You know the rules and so do I", 21800),
     ]
     assert path.read_bytes().endswith(b"\xff\xfb" + b"\0" * 998)
+
+
+def test_lyrics_grow_a_large_mp3_by_no_more_than_twice_the_srt(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "song.mp3"
+    path.write_bytes(b"\xff\xfb" + b"\0" * 20_000_000)
+    tags = mutagen.id3.ID3()
+    tags.add(mutagen.id3.TIT2(encoding=mutagen.id3.Encoding.UTF8, text="Song"))
+    # As ffmpeg leaves it: hardly any padding, so the lyrics need room of their own.
+    tags.save(path, padding=lambda info: 16)
+    size = path.stat().st_size
+
+    subtitles.add(FakeDownloader(), INFO, path, video=False, max_bytes=size + 2 * len(SRT.encode()))
+
+    assert mutagen.id3.ID3(path).getall("USLT")
+    assert size < path.stat().st_size <= size + 2 * len(SRT.encode())
 
 
 def test_lyrics_replace_earlier_ones_and_need_no_tag(tmp_path: pathlib.Path) -> None:
@@ -222,7 +246,7 @@ def test_lyrics_are_fetched_and_added_to_an_mp3(tmp_path: pathlib.Path) -> None:
         ({"language": "en"}, FakeDownloader(), 10**6),
         (INFO, FakeDownloader(error=yt_dlp.networking.exceptions.RequestError("HTTP Error 429")), 10**6),
         (INFO, FakeDownloader(error=OSError("connection reset")), 10**6),
-        (INFO, FakeDownloader(b"1\n" * (subtitles.MAX_BYTES // 2 + 1)), 10**9),
+        (INFO, FakeDownloader(SRT.encode() * (subtitles.MAX_BYTES // len(SRT) + 1)), 10**9),
         (INFO, FakeDownloader(b"\xff\xfe not UTF-8"), 10**6),
         (INFO, FakeDownloader(b"WEBVTT\n\nnot SRT"), 10**6),
         # Room for the media, but not for the media with its subtitles.
@@ -304,6 +328,19 @@ def test_a_video_ffmpeg_fails_on_is_left_alone(tmp_path: pathlib.Path) -> None:
         subtitles.add(downloader, INFO, path, video=True, max_bytes=10**6)
 
     assert path.read_bytes() == b"\0" * 1000
+    assert sorted(tmp_path.iterdir()) == [path]
+
+
+@requires_ffmpeg
+def test_a_track_that_would_take_a_video_over_the_limit_is_refused(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "x.mp4"
+    ffmpeg("-f", "lavfi", "-i", "testsrc=size=64x48:rate=10:duration=30", "-c:v", "mpeg4", str(path))
+    original = path.read_bytes()
+
+    with with_ffmpeg() as downloader, pytest.raises(ValueError, match="over"):
+        subtitles.embed_track(downloader, path, CUES, "en", max_bytes=len(original))
+
+    assert path.read_bytes() == original
     assert sorted(tmp_path.iterdir()) == [path]
 
 
