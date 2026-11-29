@@ -107,12 +107,14 @@ def eventually_gone(pid: int) -> bool:
 
 
 def test_a_crashing_worker_fails_only_the_conversion(stand_in, caplog: pytest.LogCaptureFixture) -> None:
-    stand_in("import os; os.abort()")
+    # A native crash ends the worker with a signal, as SIGKILL does here: macOS reports a SIGSEGV or SIGABRT with a
+    # "Python quit unexpectedly" dialog on every test run, but never a SIGKILL.
+    stand_in("import os, signal; os.kill(os.getpid(), signal.SIGKILL)")
 
     with caplog.at_level(logging.WARNING), pytest.raises(ToolError, match=f"^{sandbox.FAILED}$"):
         run_test_operation()
 
-    assert "killed by SIGABRT" in caplog.text
+    assert "killed by SIGKILL" in caplog.text
 
 
 def test_an_unexpected_error_is_logged_with_the_last_line_of_its_traceback(
