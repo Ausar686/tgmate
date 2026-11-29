@@ -43,7 +43,7 @@ How the bot behaves: [src/tgmate/telegram/README.md](src/tgmate/telegram/README.
 
 ```bash
 cp .env.example .env   # bot token and owner id
-docker compose build --pull && docker compose up -d
+docker compose build --pull --no-cache && docker compose up -d
 ```
 
 Bot setup in BotFather, operations and troubleshooting are covered in
