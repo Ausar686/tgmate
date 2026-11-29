@@ -1,13 +1,15 @@
+import io
 import os
 import pathlib
 import re
 import typing as t
 
+import mutagen.id3
 import pytest
 import yt_dlp
 import yt_dlp.globals
 
-from tgmate.tools import sandbox
+from tgmate.tools import sandbox, subtitles
 from tgmate.tools.errors import ToolError
 from tgmate.tools.youtube import NOT_A_VIDEO, Media, MediaFormat, YouTube, safe_file_stem
 
@@ -17,12 +19,13 @@ INFO = {"_type": "video", "id": VIDEO, "title": "Me at the zoo", "uploader": "ja
 
 class FakeDownloader:
     """Stands in for `yt_dlp.YoutubeDL` (YouTube is the network): records its options, returns `info` and writes the
-    file yt-dlp would, `size` bytes long."""
+    file yt-dlp would, `size` bytes long; any other request gets `answer`, or raises it."""
 
     created: t.ClassVar[list[FakeDownloader]] = []
     info: t.ClassVar[dict] = INFO
     size: t.ClassVar[int] = 1000
     error: t.ClassVar[Exception | None] = None
+    answer: t.ClassVar[bytes | Exception] = b""
 
     def __init__(self, options: dict) -> None:
         self.options = options
@@ -50,6 +53,12 @@ class FakeDownloader:
         (pathlib.Path(self.options["paths"]["home"]) / name).write_bytes(b"\0" * self.size)
         # yt-dlp's result describes the format it chose: here a 480p video with audio, even for MP3.
         return info | {"width": 854, "height": 480}
+
+    def urlopen(self, request: yt_dlp.networking.Request) -> io.BytesIO:
+        self.urls.append(request.url)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return io.BytesIO(self.answer)
 
 
 @pytest.fixture
@@ -221,6 +230,49 @@ def test_a_forbidden_stream_is_tried_once_more_from_scratch(
         with pytest.raises(ToolError, match="^YouTube refused: unable to download video data: HTTP Error 403"):
             download(tmp_path)
     assert len(downloader.created) == 2
+
+
+SRT = "1\n00:00:01,000 --> 00:00:02,500\nI'm at the zoo\n\n2\n00:00:03,000 --> 00:00:04,000\nwith elephants\n"
+WITH_SUBTITLES = INFO | {"language": "en", "subtitles": {"en": [{"ext": "srt", "url": "https://www.youtube.com/subs"}]}}
+
+
+def test_an_mp3_gets_the_videos_subtitles_as_lyrics(
+    tmp_path: pathlib.Path, downloader: type[FakeDownloader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(FakeDownloader, "info", WITH_SUBTITLES)
+    monkeypatch.setattr(FakeDownloader, "answer", SRT.encode())
+
+    media = download(tmp_path)
+
+    [used] = downloader.created
+    assert used.urls == [f"https://www.youtube.com/watch?v={VIDEO}", "https://www.youtube.com/subs"]
+    [lyrics] = mutagen.id3.ID3(media.path).getall("USLT")
+    assert (lyrics.lang, lyrics.text) == ("eng", "[00:01.00]I'm at the zoo\n[00:03.00]with elephants")
+
+
+@pytest.mark.parametrize("media_format", list(MediaFormat))
+def test_subtitles_that_fail_dont_fail_the_download(
+    tmp_path: pathlib.Path, downloader: type[FakeDownloader], monkeypatch: pytest.MonkeyPatch, media_format: MediaFormat
+) -> None:
+    monkeypatch.setattr(FakeDownloader, "info", WITH_SUBTITLES)
+    monkeypatch.setattr(FakeDownloader, "answer", yt_dlp.networking.exceptions.RequestError("HTTP Error 429"))
+
+    media = download(tmp_path, media_format)
+
+    assert media.path.read_bytes() == b"\0" * FakeDownloader.size
+    assert len(downloader.created[0].urls) == 2
+
+
+def test_subtitles_never_push_a_download_over_the_limit(
+    tmp_path: pathlib.Path, downloader: type[FakeDownloader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(FakeDownloader, "info", WITH_SUBTITLES)
+    monkeypatch.setattr(FakeDownloader, "answer", SRT.encode())
+
+    media = download(tmp_path, max_bytes=FakeDownloader.size + len(SRT))
+
+    assert media.path.read_bytes() == b"\0" * FakeDownloader.size
+    assert subtitles.parse_srt(SRT)
 
 
 def test_a_file_yt_dlp_skipped_for_its_size_is_reported(

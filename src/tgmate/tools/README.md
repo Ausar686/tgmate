@@ -87,6 +87,17 @@ send the file under.
   (so vertical videos aren't penalised; the smallest above it when nothing is
   that small), preferring H.264 and AAC, which every player handles, merged
   with the best audio.
+- **Subtitles** ([subtitles.py](subtitles.py)): the video's own, in SRT
+  from YouTube: written subtitles in the video's language (a regional
+  variant counts), else YouTube's speech recognition (its `-orig` track,
+  which also names the language when YouTube doesn't); never a machine
+  translation, and none when the language can't be told. MP4 gets them as a
+  `mov_text` track tagged with the ISO 639-2 language, streams copied and the
+  index kept in front; MP3 gets them as lyrics in ID3 `USLT` (LRC lines,
+  `[mm:ss.xx]text`) and `SYLT` (milliseconds). Best effort: no track, a
+  request YouTube refuses, text over `MAX_BYTES` (2 MB) or that isn't SRT, or
+  too little room under `max_bytes` leaves the file without them, and never
+  fails the download.
 - **Refused** with `ToolError`, before downloading where possible: anything
   but a single video, live streams and premieres, videos over
   `MAX_DURATION_SECONDS` (3 hours) or of unknown length, estimated or actual
@@ -97,10 +108,12 @@ send the file under.
 - **Dependencies:** yt-dlp is frozen at its pinned release, with its
   `default` extra (the `yt-dlp-ejs` challenge solver and friends) and its
   `deno` extra (Deno from PyPI, which runs YouTube's challenge JavaScript
-  without file, network or environment permissions). ffmpeg and ffprobe come
+  without file, network or environment permissions). mutagen (also one of
+  yt-dlp's `default` extras) writes the lyrics. ffmpeg and ffprobe come
   from the system (`PATH`); Docker installs Debian's.
 - **Live check:** `TGMATE_NETWORK_TESTS=1 pytest tests/tools/test_youtube_live.py`
-  downloads a real video; run it after updating yt-dlp.
+  downloads real videos, with and without subtitles; run it after updating
+  yt-dlp.
 
 ## QR code ([qr.py](qr.py))
 `QRCode.from_url(url, fmt=PNG, scale=10) -> bytes` returns the image.

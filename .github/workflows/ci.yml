@@ -33,12 +33,14 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      # The office tests convert real documents. They skip without LibreOffice, but not in CI, so a failed install
-      # fails them instead of hiding them. Same packages as the Docker image.
-      - name: Install LibreOffice
+      # The office tests convert real documents, and the subtitle tests embed into real media. They skip without
+      # LibreOffice or ffmpeg, but not in CI, so a failed install fails them instead of hiding them. Same packages as
+      # the Docker image.
+      - name: Install LibreOffice and ffmpeg
         run: >-
           sudo apt-get update && sudo apt-get install --yes --no-install-recommends
           libreoffice-writer-nogui fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core
+          ffmpeg
       - run: uv run coverage run -m pytest
       - run: uv run coverage report
 

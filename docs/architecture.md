@@ -15,7 +15,7 @@ bot, with the same behavior in both.
 | PDF → JPG | One JPG per page | CLI and Telegram ([tools](../src/tgmate/tools/README.md)) |
 | DOC(X) → PDF | Word, ODT or RTF document → PDF | CLI and Telegram ([tools](../src/tgmate/tools/README.md)) |
 | PDF → DOCX | PDF → editable Word document | CLI and Telegram ([tools](../src/tgmate/tools/README.md)) |
-| YouTube → MP3 / MP4 | Download audio or video | CLI and Telegram ([tools](../src/tgmate/tools/README.md)) |
+| YouTube → MP3 / MP4 | Download audio or video, with its subtitles | CLI and Telegram ([tools](../src/tgmate/tools/README.md)) |
 
 ## Decisions
 - **Tools vs front ends:** each tool is a class in `tgmate.tools` whose
@@ -75,6 +75,15 @@ bot, with the same behavior in both.
   latest release only on request, after a breakage, and checked against the
   failing link with the live test. Its `deno` extra brings Deno, which
   YouTube's challenges now need, from PyPI, so it's locked with the rest.
+- **YouTube subtitles:** the video's own subtitles (written ones in its
+  language, else YouTube's speech recognition; never machine translations)
+  go into the download as an MP4 subtitle track or as MP3 lyrics. They're
+  best effort: when YouTube offers none or refuses them, the file comes
+  without them. Telegram's player doesn't show embedded subtitles, so they
+  appear once the video is saved and opened in another player; burning them
+  into the picture would mean re-encoding every video, so it isn't done.
+  Lyrics go into both ID3 frames (USLT with LRC timestamps, and SYLT),
+  written with mutagen, since ffmpeg 7 writes neither.
 - **ffmpeg:** Debian's package, which gets security fixes with each image
   build's upgrade and is visible to Trivy, over a smaller static build; it
   adds about 540 MB, so the image is about 2 GB.

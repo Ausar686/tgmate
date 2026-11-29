@@ -86,6 +86,8 @@ A photo or album with a link in its caption gets both kinds of buttons.
   - a Word, ODT or RTF document → its PDF, named after the document;
   - a YouTube link → its MP3 as audio (title, uploader, duration), or its
     MP4 as a streamable video (frame size, duration, the title as caption),
+    each with the video's subtitles inside when YouTube has them (as lyrics
+    or a subtitle track; Telegram's player shows neither),
     up to the upload limit. "Downloading…" shows meanwhile and is deleted
     after. Replies go out even if the user deleted their message meanwhile;
     a file Telegram won't take gets `SEND_FAILED` (and a log line). The files
