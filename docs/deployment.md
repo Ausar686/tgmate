@@ -44,8 +44,10 @@ starts polling. It logs a warning if it can't reach the owner (step 1.2).
 
 Updating to a newer version is the same `build --pull --no-cache` and `up -d` after
 `git pull`; migrations run automatically on start. Rebuild the same way from
-time to time even without code changes, to pick up base image security
-fixes.
+time to time even without code changes, to pick up security fixes. Each
+rebuild leaves the previous image behind (over 1 GB); once the new one is up,
+`docker image prune` removes it, along with any other image no tag or
+container uses.
 
 ## 4. Use
 People write to the bot; the owner gets a DM with **Approve** / **Reject**
