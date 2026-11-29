@@ -17,7 +17,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-editable
 
-FROM python:3.14.9-slim-trixie
+FROM python:3.14.9-slim-trixie AS runtime
 # Debian (not Alpine) for LibreOffice and ffmpeg from its packages. Apply security fixes newer than the base
 # tag, and drop the base image's pip: the app runs from its own venv, so pip is only unused attack surface.
 # LibreOffice Writer without its GUI converts documents to PDF. The fonts match the metrics of Word's defaults
