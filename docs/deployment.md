@@ -30,16 +30,19 @@ downloads together; raise it if several large jobs run at once.
 
 ## 3. Run
 ```bash
-docker compose build --pull
+docker compose build --pull --no-cache
 docker compose up -d
 docker compose logs -f bot
 ```
-`--pull` fetches the newest base images, so the build picks up their
-security fixes, which also re-runs the image's own `apt-get upgrade`.
+`--pull` fetches the newest base images and `--no-cache` re-runs the
+images' own package upgrades (`apt-get upgrade`, and `apk upgrade` for the
+Bot API server), so the build picks up security fixes published since the
+base images were. Without `--no-cache`, Docker reuses the upgrade from an
+earlier build for as long as the base image stays the same.
 On startup the bot migrates the database, registers its command menus, and
 starts polling. It logs a warning if it can't reach the owner (step 1.2).
 
-Updating to a newer version is the same `build --pull` and `up -d` after
+Updating to a newer version is the same `build --pull --no-cache` and `up -d` after
 `git pull`; migrations run automatically on start. Rebuild the same way from
 time to time even without code changes, to pick up base image security
 fixes.
@@ -71,7 +74,7 @@ runs only with the `bot-api` profile and is reachable only by the bot.
    services. Once logged out, the bot can't use the hosted Bot API again
    for 10 minutes.
    ```bash
-   docker compose build --pull
+   docker compose build --pull --no-cache
    docker compose stop bot
    docker compose run --rm --no-deps bot python -m tgmate.telegram.logout
    docker compose up -d
@@ -116,7 +119,7 @@ TDLib deletes old files on its own.
   Docker's bridge too, and may get Docker's fallback DNS (Google), which some
   networks block. Build on the host network, then start without `--build`:
   ```bash
-  docker build --network host --pull -f .docker/Dockerfile -t tgmate:latest .
+  docker build --network host --pull --no-cache -f .docker/Dockerfile -t tgmate:latest .
   docker compose up -d
   ```
   A permanent fix is a resolver the containers can reach, e.g.

@@ -70,6 +70,9 @@ jobs:
           file: .docker/Dockerfile
           # Re-resolve the base images every build, so a re-published tag with security fixes is what Trivy scans.
           pull: true
+          # The runtime stage's `apt-get upgrade` runs fresh every build: cached, it keeps the packages it had while the
+          # base tag stays the same, and Debian's newer security fixes never reach the scan. Dependencies stay cached.
+          no-cache-filters: runtime
           load: true
           tags: tgmate:ci
           cache-from: type=gha
@@ -116,10 +119,10 @@ jobs:
           context: .docker
           file: .docker/bot-api.Dockerfile
           pull: true
+          # Uncached, so its `apk upgrade` always gets Alpine's latest fixes; it's only that and a `chown`.
+          no-cache: true
           load: true
           tags: tgmate-bot-api:ci
-          cache-from: type=gha,scope=bot-api
-          cache-to: type=gha,scope=bot-api,mode=max
       - name: Start the Bot API server as the bot's user and query it
         # Made-up credentials: the server starts and answers, but no bot logs in.
         run: |
