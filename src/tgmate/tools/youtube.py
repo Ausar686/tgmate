@@ -10,7 +10,7 @@ import shutil
 import unicodedata
 import urllib.parse
 
-from tgmate.tools import sandbox
+from tgmate.tools import sandbox, subtitles
 from tgmate.tools.errors import ToolError
 
 MB = 1024 * 1024
@@ -76,8 +76,10 @@ class YouTube:
         """Download the video at `url` into `directory` (the caller's, and removed by it) as MP3 or MP4.
 
         Video is the best up to `max_height` (by its shorter side, so vertical videos aren't penalised), preferring
-        H.264 and AAC, which every player handles. Refused with `ToolError`: anything but a single YouTube video, live
-        streams and premieres, videos over `MAX_DURATION_SECONDS`, results over `max_bytes`, and what YouTube refuses.
+        H.264 and AAC, which every player handles. The video's own subtitles go in when YouTube has them, as a subtitle
+        track or lyrics; without them the download still succeeds. Refused with `ToolError`: anything but a single
+        YouTube video, live streams and premieres, videos over `MAX_DURATION_SECONDS`, results over `max_bytes`, and
+        what YouTube refuses.
         """
         if not cls.MIN_HEIGHT <= max_height <= cls.MAX_HEIGHT:
             raise ToolError(f"The height must be between {cls.MIN_HEIGHT} and {cls.MAX_HEIGHT} pixels.")
@@ -164,12 +166,17 @@ class YouTube:
         options = cls._options(video_id, MediaFormat(media_format), max_height, max_bytes, ffmpeg, workdir)
         options["js_runtimes"] = {"deno": {"path": deno.find_deno_bin()}}
 
+        path = workdir / f"{video_id}.{media_format}"
+
         def fetch() -> dict:
             with yt_dlp.YoutubeDL(options) as downloader:
                 info = downloader.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
                 cls._check(info, max_bytes)
                 # The result has the chosen format's details, such as the video's frame.
-                return downloader.process_ie_result(info, download=True)
+                info = downloader.process_ie_result(info, download=True)
+                if path.is_file():
+                    subtitles.add(downloader, info, path, video=media_format == MediaFormat.MP4, max_bytes=max_bytes)
+                return info
 
         try:
             try:
@@ -182,7 +189,6 @@ class YouTube:
                 info = fetch()
         except yt_dlp.utils.DownloadError as exc:
             raise ToolError(cls._youtube_error(str(exc))) from None
-        path = workdir / f"{video_id}.{media_format}"
         if not path.is_file():
             # yt-dlp skips formats over `max_filesize` without an error.
             raise ToolError(f"The {media_format.upper()} would be over {max_bytes // MB} MB.")
