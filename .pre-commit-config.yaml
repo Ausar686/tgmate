@@ -16,7 +16,7 @@ repos:
   # opentelemetry) would otherwise sit in uv.lock and raise alerts we can't fix. Manual stage: CI runs it, commits
   # don't wait for it.
   - repo: https://github.com/semgrep/pre-commit
-    rev: v1.186.0
+    rev: v1.187.0
     hooks:
       - id: semgrep
         args: ["--config", ".semgrep.yml", "--error", "--disable-version-check", "--quiet", "--skip-unknown-extensions"]
