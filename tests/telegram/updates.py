@@ -88,17 +88,23 @@ def command_update(command: str, *, user_id: int = USER, **kwargs: t.Any) -> Upd
 
 
 def callback_update(
-    data: str, *, user_id: int = USER, replying_to: dict[str, t.Any] | None = None, update_id: int = 1
+    data: str,
+    *,
+    user_id: int = USER,
+    replying_to: dict[str, t.Any] | None = None,
+    update_id: int = 1,
+    inaccessible: bool = False,
 ) -> Update:
-    """A button press on a bot message, which replies to `replying_to` (a `message_data` dict) when given."""
-    prompt: dict[str, t.Any] = {
-        "message_id": 77,
-        "date": DATE,
-        "chat": {"id": user_id, "type": "private"},
-        "from": BOT,
-        "text": "prompt",
-    }
-    if replying_to is not None:
+    """A button press on a bot message, which replies to `replying_to` (a `message_data` dict) when given.
+
+    When `inaccessible`, the message is one Telegram no longer shows the bot (such as one over 48 hours old), which it
+    sends with only its chat, its id and date 0.
+    """
+    chat = {"id": user_id, "type": "private"}
+    prompt: dict[str, t.Any] = {"message_id": 77, "date": DATE, "chat": chat, "from": BOT, "text": "prompt"}
+    if inaccessible:
+        prompt = {"message_id": 77, "date": 0, "chat": chat}
+    elif replying_to is not None:
         prompt["reply_to_message"] = replying_to
     return Update.model_validate(
         {

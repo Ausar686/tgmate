@@ -2,7 +2,7 @@ import html
 
 import pytest
 from aiogram import Bot, Dispatcher
-from aiogram.methods import AnswerCallbackQuery, SendMessage, SendPhoto
+from aiogram.methods import AnswerCallbackQuery, GetMe, SendMessage, SendPhoto
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.images import decode_qr
@@ -76,6 +76,16 @@ async def test_button_whose_original_message_is_gone_asks_for_the_link_again(
     assert telegram.calls(SendPhoto) == []
 
 
+async def test_button_on_a_prompt_telegram_no_longer_shows_asks_for_the_link_again(
+    dispatcher: Dispatcher, bot: Bot, telegram: FakeTelegram
+) -> None:
+    await dispatcher.feed_update(bot, callback_update(LinkAction(tool="qr").pack(), inaccessible=True))
+
+    [answer] = telegram.calls(AnswerCallbackQuery)
+    assert (answer.text, answer.show_alert) == (SOURCE_GONE, True)
+    assert telegram.calls(SendPhoto) == []
+
+
 async def test_message_without_a_link_gets_pointed_to_help(
     dispatcher: Dispatcher, bot: Bot, telegram: FakeTelegram
 ) -> None:
@@ -90,6 +100,17 @@ async def test_qr_command_sends_the_code_for_its_argument(
     await dispatcher.feed_update(bot, command_update("/qr example.com"))
 
     assert sent_qr(telegram) == ("https://example.com", "https://example.com", 100)
+
+
+@pytest.mark.parametrize(("bot_name", "answered"), [("tgmate_bot", True), ("other_bot", False)])
+async def test_commands_addressed_to_another_bot_are_not_run(
+    dispatcher: Dispatcher, bot: Bot, telegram: FakeTelegram, bot_name: str, answered: bool
+) -> None:
+    await dispatcher.feed_update(bot, command_update(f"/qr@{bot_name} example.com"))
+
+    # aiogram checks the name against the bot's own, from getMe.
+    assert telegram.calls(GetMe)
+    assert bool(telegram.calls(SendPhoto)) is answered
 
 
 async def test_qr_command_without_a_link_shows_usage(dispatcher: Dispatcher, bot: Bot, telegram: FakeTelegram) -> None:

@@ -26,6 +26,22 @@ async def press(dispatcher: Dispatcher, bot: Bot, action: str, user_id: int = US
     await dispatcher.feed_update(bot, callback_update(UserAction(action=action, user_id=user_id).pack(), user_id=by))
 
 
+async def test_owner_approves_on_a_message_telegram_no_longer_shows(
+    dispatcher: Dispatcher, bot: Bot, telegram: FakeTelegram, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    await seed_user(sessionmaker, USER, UserStatus.PENDING)
+    pressed = UserAction(action="approve", user_id=USER).pack()
+
+    await dispatcher.feed_update(bot, callback_update(pressed, user_id=OWNER, inaccessible=True))
+
+    assert await user_status(sessionmaker, USER) is UserStatus.APPROVED
+    assert telegram.sent_texts(USER) == [APPROVED]
+    [answer] = telegram.calls(AnswerCallbackQuery)
+    assert answer.text == "User approved."
+    # Telegram can't edit a message it no longer shows the bot.
+    assert telegram.calls(EditMessageText) == []
+
+
 async def test_unknown_user_is_registered_and_the_owner_is_asked(
     dispatcher: Dispatcher, bot: Bot, telegram: FakeTelegram, sessionmaker: async_sessionmaker[AsyncSession]
 ) -> None:
