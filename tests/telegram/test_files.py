@@ -10,7 +10,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.client.telegram import TelegramAPIServer
 from aiogram.enums import ParseMode
 from aiogram.methods import AnswerCallbackQuery, SendDocument, SendMediaGroup, SendMessage
-from aiogram.types import Chat, InaccessibleMessage, InlineKeyboardMarkup
+from aiogram.types import InaccessibleMessage, InlineKeyboardMarkup
 from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -522,12 +522,11 @@ async def test_album_button_on_a_prompt_telegram_no_longer_shows_asks_to_send_it
     dispatcher: Dispatcher, bot: Bot, telegram: FakeTelegram, albums: Albums
 ) -> None:
     token = albums.keep(USER, [files.Attachment(files.Kind.IMAGE, "img", 10, None)])
-    pressed = callback_update(FileAction(tool="pdf", album=token).pack())
+    pressed = callback_update(FileAction(tool="pdf", album=token).pack(), inaccessible=True)
     # Telegram sends prompts older than 48 hours as inaccessible messages: only the chat and id, nothing to reply to.
-    inaccessible = InaccessibleMessage(chat=Chat(id=USER, type="private"), message_id=77, date=0)
-    query = pressed.callback_query.model_copy(update={"message": inaccessible})
+    assert isinstance(pressed.callback_query.message, InaccessibleMessage)
 
-    await dispatcher.feed_update(bot, pressed.model_copy(update={"callback_query": query}))
+    await dispatcher.feed_update(bot, pressed)
 
     [answer] = telegram.calls(AnswerCallbackQuery)
     assert (answer.text, answer.show_alert) == (ALBUM_GONE, True)

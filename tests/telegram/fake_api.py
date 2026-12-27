@@ -18,7 +18,9 @@ from aiogram.methods import (
     SendVideo,
     TelegramMethod,
 )
-from aiogram.types import ChatFullInfo, File, FSInputFile, Message, User
+from aiogram.types import BotFullInfo, ChatFullInfo, File, FSInputFile, Message
+
+from tests.telegram.updates import BOT, DATE
 
 
 class FakeTelegram(BaseSession):
@@ -57,7 +59,7 @@ class FakeTelegram(BaseSession):
             return Message.model_validate(
                 {
                     "message_id": next(self._message_ids),
-                    "date": 0,
+                    "date": DATE,
                     "chat": {"id": method.chat_id, "type": "private"},
                     "text": method.text,
                 }
@@ -67,7 +69,7 @@ class FakeTelegram(BaseSession):
             return Message.model_validate(
                 {
                     "message_id": message_id,
-                    "date": 0,
+                    "date": DATE,
                     "chat": {"id": method.chat_id, "type": "private"},
                     "caption": method.caption,
                     "photo": [{"file_id": f"photo-{message_id}", "file_unique_id": "p", "width": 330, "height": 330}],
@@ -91,7 +93,9 @@ class FakeTelegram(BaseSession):
                 file_path = str(path)
             return File(file_id=method.file_id, file_unique_id="u", file_size=len(data), file_path=file_path)
         if isinstance(method, GetMe):
-            return User(id=42, is_bot=True, first_name="tgmate", username="tgmate_bot")
+            # Every capability flag off; the bot uses only who it is.
+            flags = [name for name, field in BotFullInfo.model_fields.items() if field.is_required()]
+            return BotFullInfo.model_validate({**dict.fromkeys(flags, False), **BOT, "username": "tgmate_bot"})
         if isinstance(method, GetChat):
             return ChatFullInfo.model_construct(id=method.chat_id, type="private")
         return True
@@ -101,7 +105,7 @@ class FakeTelegram(BaseSession):
         return Message.model_validate(
             {
                 "message_id": message_id,
-                "date": 0,
+                "date": DATE,
                 "chat": {"id": chat_id, "type": "private"},
                 "document": {"file_id": f"document-{message_id}", "file_unique_id": "d", "file_name": filename},
             }

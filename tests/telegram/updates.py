@@ -8,6 +8,9 @@ from tests.conftest import OWNER
 
 USER = 5
 BOT = {"id": 42, "is_bot": True, "first_name": "tgmate"}
+# When things happened. Any real time will do, but never 0: Telegram dates a message 0 only when the bot can no
+# longer access it, and aiogram reads such a message as an `InaccessibleMessage`.
+DATE = 1_760_000_000
 
 
 def utf16_length(text: str) -> int:
@@ -41,7 +44,7 @@ def message_data(
         sender["username"] = username
     data: dict[str, t.Any] = {
         "message_id": message_id,
-        "date": 1_760_000_000,
+        "date": DATE,
         "chat": {"id": user_id if chat_id is None else chat_id, "type": chat_type},
         "from": sender,
         **extra,
@@ -85,17 +88,23 @@ def command_update(command: str, *, user_id: int = USER, **kwargs: t.Any) -> Upd
 
 
 def callback_update(
-    data: str, *, user_id: int = USER, replying_to: dict[str, t.Any] | None = None, update_id: int = 1
+    data: str,
+    *,
+    user_id: int = USER,
+    replying_to: dict[str, t.Any] | None = None,
+    update_id: int = 1,
+    inaccessible: bool = False,
 ) -> Update:
-    """A button press on a bot message, which replies to `replying_to` (a `message_data` dict) when given."""
-    prompt: dict[str, t.Any] = {
-        "message_id": 77,
-        "date": 0,
-        "chat": {"id": user_id, "type": "private"},
-        "from": BOT,
-        "text": "prompt",
-    }
-    if replying_to is not None:
+    """A button press on a bot message, which replies to `replying_to` (a `message_data` dict) when given.
+
+    When `inaccessible`, the message is one Telegram no longer shows the bot (such as one over 48 hours old), which it
+    sends with only its chat, its id and date 0.
+    """
+    chat = {"id": user_id, "type": "private"}
+    prompt: dict[str, t.Any] = {"message_id": 77, "date": DATE, "chat": chat, "from": BOT, "text": "prompt"}
+    if inaccessible:
+        prompt = {"message_id": 77, "date": 0, "chat": chat}
+    elif replying_to is not None:
         prompt["reply_to_message"] = replying_to
     return Update.model_validate(
         {
@@ -121,7 +130,7 @@ def member_update(*, chat_type: str = "group", old: str = "left", new: str = "me
             "my_chat_member": {
                 "chat": chat,
                 "from": {"id": USER, "is_bot": False, "first_name": "Alice"},
-                "date": 0,
+                "date": DATE,
                 "old_chat_member": {"status": old, "user": BOT},
                 "new_chat_member": {"status": new, "user": BOT},
             },

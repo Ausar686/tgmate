@@ -7,7 +7,7 @@ license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "aiogram==3.32.0",
+    "aiogram==3.34.0",
     "aiosqlite==0.22.1",
     "alembic==1.20.1",
     "mutagen==1.48.1",
