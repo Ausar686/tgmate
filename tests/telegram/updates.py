@@ -8,6 +8,9 @@ from tests.conftest import OWNER
 
 USER = 5
 BOT = {"id": 42, "is_bot": True, "first_name": "tgmate"}
+# When things happened. Any real time will do, but never 0: Telegram dates a message 0 only when the bot can no
+# longer access it, and aiogram reads such a message as an `InaccessibleMessage`.
+DATE = 1_760_000_000
 
 
 def utf16_length(text: str) -> int:
@@ -41,7 +44,7 @@ def message_data(
         sender["username"] = username
     data: dict[str, t.Any] = {
         "message_id": message_id,
-        "date": 1_760_000_000,
+        "date": DATE,
         "chat": {"id": user_id if chat_id is None else chat_id, "type": chat_type},
         "from": sender,
         **extra,
@@ -90,7 +93,7 @@ def callback_update(
     """A button press on a bot message, which replies to `replying_to` (a `message_data` dict) when given."""
     prompt: dict[str, t.Any] = {
         "message_id": 77,
-        "date": 0,
+        "date": DATE,
         "chat": {"id": user_id, "type": "private"},
         "from": BOT,
         "text": "prompt",
@@ -121,7 +124,7 @@ def member_update(*, chat_type: str = "group", old: str = "left", new: str = "me
             "my_chat_member": {
                 "chat": chat,
                 "from": {"id": USER, "is_bot": False, "first_name": "Alice"},
-                "date": 0,
+                "date": DATE,
                 "old_chat_member": {"status": old, "user": BOT},
                 "new_chat_member": {"status": new, "user": BOT},
             },
