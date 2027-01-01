@@ -13,12 +13,12 @@ dependencies = [
     "mutagen==1.48.1",
     "pdf2docx==0.5.13",
     "pillow==13.0.0",
-    "pydantic-settings==2.16.3",
+    "pydantic-settings==2.16.4",
     "pymupdf==1.28.2",
-    "pypdfium2==5.15.2",
+    "pypdfium2==5.16.0",
     "segno==1.6.6",
-    "sqlalchemy[asyncio]==2.1.9",
-    "typer==0.29.2",
+    "sqlalchemy[asyncio]==2.1.10",
+    "typer==0.29.5",
     "yt-dlp[default,deno]==2026.10.26",
 ]
 
